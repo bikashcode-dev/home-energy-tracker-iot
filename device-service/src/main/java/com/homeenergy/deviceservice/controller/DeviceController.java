@@ -4,11 +4,13 @@ import com.homeenergy.deviceservice.service.DeviceService;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.List;
+
 
 @RestController
 @RequestMapping("api/v1/device")
 public class DeviceController {
-//http://localhost:8080/api/v1/device/id
+
     private final DeviceService deviceService;
 
     public DeviceController(DeviceService deviceService) {
@@ -44,5 +46,11 @@ public class DeviceController {
     public ResponseEntity<Void> deleteDevice(@PathVariable Long id) {
         deviceService.deleteDevice(id);
         return ResponseEntity.noContent().build();
+    }
+
+
+    @GetMapping("/ids")
+    public ResponseEntity<List<Long>> getAllDeviceIds() {
+        return ResponseEntity.ok(deviceService.getAllDeviceIds());
     }
 }
