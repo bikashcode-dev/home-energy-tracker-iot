@@ -35,15 +35,12 @@ public class UsageService {
     private static final String MEASUREMENT_NAME = "energy_usage";
     private static final String FIELD_ENERGY_CONSUMED = "energyConsumed";
     private static final String TAG_DEVICE_ID = "deviceId";
-
+    private static final long AGGREGATION_WINDOW_SECONDS = 3600L;
 
     private final InfluxDBClient influxDBClient;
     private final DeviceClient deviceClient;
     private final UserClient userClient;
     private final KafkaTemplate<String, AlertingEvent> kafkaTemplate;
-
-    @Value("${energy.aggregation.window-seconds}")
-    private long aggregationWindowSeconds;
 
     @Value("${influx.bucket}")
     private String influxBucket;
@@ -76,7 +73,7 @@ public class UsageService {
     @Scheduled(cron = "*/10 * * * * *")
     public void aggregateDeviceEnergyUsage() {
         final Instant now = Instant.now();
-        final Instant windowStart = now.minusSeconds(aggregationWindowSeconds);
+        final Instant windowStart = now.minusSeconds(AGGREGATION_WINDOW_SECONDS);
 
         List<FluxTable> tables = getFluxTables(windowStart, now);
         List<DeviceEnergy> deviceEnergies = extractDeviceEnergies(tables);
@@ -105,13 +102,13 @@ public class UsageService {
     private List<DeviceEnergy> extractDeviceEnergies(List<FluxTable> tables) {
         List<DeviceEnergy> deviceEnergies = new ArrayList<>();
         for (FluxTable table : tables) {
-            for (FluxRecord record : table.getRecords()) {
-                String deviceIdStr = (String) record.getValueByKey(TAG_DEVICE_ID);
+            for (FluxRecord records : table.getRecords()) {
+                String deviceIdStr = (String) records.getValueByKey(TAG_DEVICE_ID);
                 if (deviceIdStr == null) {
                     continue;
                 }
 
-                double energyConsumed = record.getValueByKey("_value") instanceof Number num
+                double energyConsumed = records.getValueByKey("_value") instanceof Number num
                         ? num.doubleValue()
                         : 0.0;
 
@@ -128,23 +125,27 @@ public class UsageService {
         Map<Long, Long> deviceToUserCache = new HashMap<>();
 
         for (DeviceEnergy deviceEnergy : deviceEnergies) {
-            Long deviceId = deviceEnergy.getDeviceId();
-            if (deviceToUserCache.containsKey(deviceId)) {
-                deviceEnergy.setUserId(deviceToUserCache.get(deviceId));
-                continue;
-            }
+            Long userId = resolveUserId(deviceEnergy.getDeviceId(), deviceToUserCache);
+            deviceEnergy.setUserId(userId);
+        }
+    }
 
-            try {
-                final DeviceDto deviceResponse = deviceClient.getDeviceById(deviceId);
-                if (deviceResponse == null || deviceResponse.id() == null) {
-                    log.error("Device with id {} not found", deviceId);
-                    continue;
-                }
-                deviceToUserCache.put(deviceId, deviceResponse.userId());
-                deviceEnergy.setUserId(deviceResponse.userId());
-            } catch (Exception e) {
-                log.warn("Failed to fetch device ID {}: {}", deviceId, e.getMessage());
+    private Long resolveUserId(Long deviceId, Map<Long, Long> deviceToUserCache) {
+        if (deviceToUserCache.containsKey(deviceId)) {
+            return deviceToUserCache.get(deviceId);
+        }
+
+        try {
+            final DeviceDto deviceResponse = deviceClient.getDeviceById(deviceId);
+            if (deviceResponse == null || deviceResponse.id() == null) {
+                log.error("Device with id {} not found", deviceId);
+                return null;
             }
+            deviceToUserCache.put(deviceId, deviceResponse.userId());
+            return deviceResponse.userId();
+        } catch (Exception e) {
+            log.warn("Failed to fetch device ID {}: {}", deviceId, e.getMessage());
+            return null;
         }
     }
 
