@@ -5,6 +5,8 @@ import com.homeenergy.deviceservice.exception.DeviceNotFoundException;
 import com.homeenergy.deviceservice.repository.DeviceRepository;
 import org.springframework.stereotype.Service;
 
+import java.util.List;
+
 @Service
 public class DeviceService {
 
@@ -65,5 +67,12 @@ public class DeviceService {
             throw new DeviceNotFoundException("Device not found with id: " + id);
         }
         deviceRepository.deleteById(id);
+    }
+
+    public List<Long> getAllDeviceIds() {
+        return deviceRepository.findAll()
+                .stream()
+                .map(Device::getId)
+                .toList();
     }
 }
