@@ -107,6 +107,16 @@ services:
     volumes:
       - influxdb-data:/var/lib/influxdb2
 
+  # ==========================================
+  # MAILPIT - SMTP SERVER FOR TESTING EMAILS
+  # ==========================================
+  mailpit:
+    image: axllent/mailpit:latest
+    container_name: mailpit
+    ports:
+      - "1025:1025"   # SMTP port (Spring Boot yarn mail bhejega)
+      - "8025:8025"   # Web UI port (Browser me inbox dekhne ke liye)
+
 # ==========================================
 # PERSISTENT VOLUMES
 # ==========================================
