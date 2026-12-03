@@ -1,6 +1,6 @@
 package com.homeenergy.alert_service.service;
-import com.homeenergy.alert_service.service.entity.Alert;
-import com.homeenergy.alert_service.service.repository.AlertRepository;
+import com.homeenergy.alert_service.entity.Alert;
+import com.homeenergy.alert_service.repository.AlertRepository;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.mail.SimpleMailMessage;
 import org.springframework.mail.javamail.JavaMailSender;

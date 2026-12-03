@@ -1,4 +1,4 @@
-package com.homeenergy.alert_service.service.entity;
+package com.homeenergy.alert_service.entity;
 
 import jakarta.persistence.*;
 import lombok.AllArgsConstructor;
