@@ -7,6 +7,11 @@ import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
+
 @Disabled
 @Slf4j
 @SpringBootTest
@@ -17,26 +22,30 @@ class UserServiceApplicationTests {
     @Autowired
     public UserRepository userRepository;
 
-	@Test
-	void contextLoads() {
-	}
-
-
     @Test
-    void addUserToDB(){
-        for(int i=1;i<NUMBER_OF_USER;i++){
-            User user = User.builder()
-                    .name("User" + i)
-                    .surname("surname" + i)
-                    .email("user" + i + "@example.com")
-                    .address(i + "Example st")
-                    .alerting(i % 2 == 0)
-                    .energyAlertingThreshold(1000.0 + i)
-                    .build();
-
-            userRepository.save(user);
-        }
-        log.info("User Repository  populated su: {}" ,userRepository.findAll());
+    void contextLoads() {
     }
 
+    @Test
+    void addUserToDB() {
+        List<User> users = new ArrayList<>();
+        // Short unique tag taaki multiple runs par bhi email hamesha unique rahe
+        String uniqueTag = UUID.randomUUID().toString().substring(0, 5);
+
+        for (int i = 1; i <= NUMBER_OF_USER; i++) {
+            User user = User.builder()
+                    .name("User" + i)
+                    .surname("Surname" + i)
+                    .email("user" + i + "_" + uniqueTag + "@example.com")
+                    .address(i + " Example St")
+                    .alerting(i % 2 == 0)
+                    .energyAlertingThreshold(1000.0 + (i * 10))
+                    .build();
+
+            users.add(user);
+        }
+
+        List<User> savedUsers = userRepository.saveAll(users);
+        log.info("Successfully inserted {} users. Total users in DB: {}", savedUsers.size(), userRepository.count());
+    }
 }
