@@ -1,4 +1,5 @@
 package com.homeenergy.alert_service.service;
+
 import com.homeenergy.alert_service.entity.Alert;
 import com.homeenergy.alert_service.repository.AlertRepository;
 import lombok.extern.slf4j.Slf4j;
@@ -20,31 +21,31 @@ public class EmailService {
         this.alertRepository = alertRepository;
     }
 
-    public void sendEmail(String to ,
+    public void sendEmail(String to,
                           String subject,
                           String body,
-                          Long userID ) {
+                          Long userID) {
         log.info("Sending email to: {}, subject: {}, body: {}", to, subject, body);
 
         SimpleMailMessage message = new SimpleMailMessage();
         message.setTo(to);
         message.setFrom("noreply@homeenergy.com");
         message.setSubject(subject);
+        message.setText(body);
 
         try {
             mailSender.send(message);
+
             final Alert alert = Alert.builder()
                     .send(true)
                     .createdAt(LocalDateTime.now())
                     .userID(userID)
                     .build();
 
-            // Save the alert to the database
-
             alertRepository.saveAndFlush(alert);
             log.info("Email sent successfully to userID: {}", userID);
-        }
-        catch (Exception e) {
+
+        } catch (Exception e) {
             log.error("Failed to send email to userID: {}. Error: {}", userID, e.getMessage());
 
             final Alert alertSendFailed = Alert.builder()
@@ -52,11 +53,9 @@ public class EmailService {
                     .createdAt(LocalDateTime.now())
                     .userID(userID)
                     .build();
-            // Save the failed alert to the database
+
             alertRepository.saveAndFlush(alertSendFailed);
         }
-
-        log.info("Email sent successfully to userID: {}", userID);
 
     }
 }
