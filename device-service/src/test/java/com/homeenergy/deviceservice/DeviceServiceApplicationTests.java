@@ -1,4 +1,3 @@
-
 package com.homeenergy.deviceservice;
 
 import com.homeenergy.deviceservice.entity.Device;
@@ -6,6 +5,7 @@ import com.homeenergy.deviceservice.model.DeviceType;
 import com.homeenergy.deviceservice.repository.DeviceRepository;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
+import lombok.extern.slf4j.Slf4j;
 import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -20,6 +20,8 @@ import java.util.UUID;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 
+@Disabled
+@Slf4j
 @SpringBootTest
 class DeviceServiceApplicationTests {
 
@@ -34,6 +36,29 @@ class DeviceServiceApplicationTests {
 
     @PersistenceContext
     private EntityManager entityManager;
+
+    @Test
+    void seedDevicesForLocalDev() {
+        List<Device> devices = new ArrayList<>();
+        DeviceType[] types = DeviceType.values();
+        String[] locations = {"Living Room", "Master Bedroom", "Kitchen", "Main Panel", "Utility Area"};
+
+        // User ID 1 se 50 tak ke liye 2-2 devices permanently save karega
+        for (long userId = 1; userId <= 50; userId++) {
+            for (int d = 1; d <= 2; d++) {
+                DeviceType selectedType = types[(int) ((userId + d) % types.length)];
+                devices.add(Device.builder()
+                        .name(selectedType.name() + " - Unit " + d + " (User " + userId + ")")
+                        .type(selectedType)
+                        .location(locations[(int) ((userId + d) % locations.length)])
+                        .userId(userId)
+                        .build());
+            }
+        }
+
+        List<Device> saved = deviceRepository.saveAll(devices);
+        log.info("Successfully saved {} devices permanently. Total devices in DB: {}", saved.size(), deviceRepository.count());
+    }
 
     @Disabled
     @Test
