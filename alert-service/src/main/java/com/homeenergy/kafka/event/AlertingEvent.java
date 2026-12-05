@@ -1,5 +1,6 @@
 package com.homeenergy.kafka.event;
 
+
 import lombok.*;
 
 @Data
@@ -10,8 +11,7 @@ public class AlertingEvent {
 
     private Long userId;
     private String message;
-    private double threshold;
-    private double energyConsumed;
+    private Double threshold;
+    private Double energyConsumed;
     private String email;
-
 }
