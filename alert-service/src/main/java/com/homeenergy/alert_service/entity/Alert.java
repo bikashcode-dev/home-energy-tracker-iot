@@ -19,8 +19,14 @@ public class Alert {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
+
+
+    @Column(name = "id")
     private Long id;
+    @Column(name = "user_id")
     private Long userID;
-    private LocalDateTime dateTime;
+    @Column(name = "send")
     private boolean send;
+    @Column(name = "created_at")
+    private LocalDateTime createdAt;
 }
