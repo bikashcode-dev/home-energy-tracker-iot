@@ -182,7 +182,7 @@ public class UsageService {
                     .userId(userId)
                     .message("Energy Consumption threshold exceeded")
                     .threshold(threshold)
-                    .emergyConsumed(totalConsumption)
+                    .energyConsumed(totalConsumption)
                     .email(user.email())
                     .build();
 
