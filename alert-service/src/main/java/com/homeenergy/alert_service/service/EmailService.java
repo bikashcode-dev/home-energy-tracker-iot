@@ -6,6 +6,8 @@ import org.springframework.mail.SimpleMailMessage;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.stereotype.Service;
 
+import java.time.LocalDateTime;
+
 @Slf4j
 @Service
 public class EmailService {
@@ -33,7 +35,7 @@ public class EmailService {
             mailSender.send(message);
             final Alert alert = Alert.builder()
                     .send(true)
-                    .dateTime(java.time.LocalDateTime.now())
+                    .createdAt(LocalDateTime.now())
                     .userID(userID)
                     .build();
 
@@ -47,7 +49,7 @@ public class EmailService {
 
             final Alert alertSendFailed = Alert.builder()
                     .send(false)
-                    .dateTime(java.time.LocalDateTime.now())
+                    .createdAt(LocalDateTime.now())
                     .userID(userID)
                     .build();
             // Save the failed alert to the database
