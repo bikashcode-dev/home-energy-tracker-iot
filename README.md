@@ -1,21 +1,21 @@
 # Home Energy Tracker IoT
 
-Home Energy Tracker is a Spring Boot microservices project that collects smart-device energy usage, publishes usage events through Apache Kafka, stores measurements in InfluxDB, and creates threshold-based alerts.
+Home Energy Tracker IoT is a Java 21 and Spring Boot backend for collecting smart-device energy readings, processing them asynchronously, storing time-series data, and notifying users when configured consumption thresholds are exceeded.
 
 ## Project Status
 
 | Component | Status | Description |
 |---|---|---|
-| User Service | Completed | Creates, reads, updates, and deletes users. Uses MySQL and Flyway. |
-| Device Service | Completed | Creates, reads, updates, and deletes devices and exposes device IDs. |
-| Ingestion Service | Completed | Provides a REST API and publishes usage events to Kafka. |
-| Usage Service | Mostly completed | Consumes usage events, stores data in InfluxDB, performs hourly aggregation, checks thresholds, and publishes alerts. |
-| Alert Service | In progress | Includes the alert event model and Kafka configuration, but the listener and notification delivery are not implemented yet. |
-| Data Simulator | Completed | Supports continuous and parallel mock-data simulation. |
-| Docker Infrastructure | Completed | Includes MySQL, Kafka, Kafka UI, and InfluxDB. |
+| User Service | Implemented | User CRUD, email validation on create, and alert-preference fields backed by MySQL/JPA. |
+| Device Service | Implemented | Device CRUD and device-ID listing backed by MySQL/JPA. |
+| Ingestion Service | Implemented | Accepts readings over HTTP and publishes usage events to Kafka. |
+| Usage Service | Implemented | Consumes readings, writes to InfluxDB, periodically aggregates a rolling hour, looks up ownership/preferences, and publishes threshold alerts. |
+| Alert Service | Implemented (basic email flow) | Consumes alert events, attempts email delivery, and records the send result in MySQL. |
+| Data Simulator | Implemented | Provides continuous and parallel mock-data generation modes. |
+| Local Infrastructure | Implemented for development | Docker Compose defines MySQL, Kafka, Kafka UI, InfluxDB, and Mailpit. |
 | Frontend/UI | Not started | The repository currently contains backend services and monitoring tools. |
 
-> **Known gap:** The Usage Service publishes alert events, but the Alert Service does not yet consume them or deliver notifications.
+> **Scope note:** This is a local-development project, not a production-hardened deployment. Authentication/authorization, reliable retry and dead-letter policies, idempotency, alert deduplication, and production observability are not fully implemented.
 
 ## Architecture
 
@@ -38,13 +38,17 @@ Usage Service :8084
         |
         | Kafka: energy-alerts
         v
-Alert Service :8080
+Alert Service :8085
 
 Kafka UI :8080
 Kafka Broker :9094
 MySQL :3307
 InfluxDB :8072
+Mailpit SMTP/UI :1025/:8025
 ```
+
+The Alert Service listens on port `8085` according to its application
+configuration. Port `8080` is mapped to Kafka UI by Docker Compose.
 
 ## Technology Stack
 
@@ -64,9 +68,9 @@ InfluxDB :8072
 ### User Service
 
 - **Port:** `8081`
-- **Database:** MySQL
+- **Storage:** MySQL via Spring Data JPA
 - Provides user create, read, update, and delete operations.
-- Supports email validation and alert-threshold configuration.
+- Supports email validation on create and alert preference/threshold fields.
 
 #### Endpoints
 
@@ -80,7 +84,7 @@ DELETE /api/v1/user/{id}
 ### Device Service
 
 - **Port:** `8083`
-- **Database:** MySQL
+- **Storage:** MySQL via Spring Data JPA
 - Associates smart devices with users.
 - Helps the Usage Service resolve a device owner or user.
 
@@ -99,6 +103,7 @@ GET    /api/v1/device/ids
 - **Port:** `8082`
 - Receives device usage data and publishes events to the `energy-usage-topic` Kafka topic.
 - Generates mock usage data through continuous and parallel simulators.
+- A successful HTTP response currently does not wait for Kafka publication confirmation.
 
 #### Endpoint
 
@@ -121,15 +126,18 @@ POST /api/v1/ingestion
 - **Port:** `8084`
 - Consumes usage events from `energy-usage-topic`.
 - Writes each event to the InfluxDB `energy_usage` measurement.
-- Aggregates the previous hour of usage every 10 seconds.
+- Aggregates the previous hour of usage every 10 seconds (a rolling, overlapping window).
 - Resolves the user from the device ID and checks the user's alert threshold.
 - Publishes a threshold-exceeded event to `energy-alerts`.
+- Device and user lookups are synchronous HTTP calls.
+- Repeated evaluations of an overlapping window can publish repeated alerts; deduplication is a future improvement.
 
 ### Alert Service
 
-- **Port:** `8080`
-- Contains the alert event model and Kafka configuration.
-- Kafka consumer and email, push, or in-app notification delivery remain to be implemented.
+- **Port:** `8085`
+- Consumes `energy-alerts`, builds an email, and sends it via Spring Mail.
+- Records email send success or failure in MySQL.
+- Mailpit is provided for local SMTP testing. Push and in-app notification channels are not implemented.
 
 ## Kafka Topics
 
@@ -140,7 +148,10 @@ POST /api/v1/ingestion
 
 ## Database Setup
 
-MySQL runs on port `3307` and uses the `home_energy_tracker` database.
+MySQL runs on host port `3307` and uses the `home_energy_tracker` database.
+The current services share this database; they do not yet implement strict
+database-per-service isolation. User, device, and alert table migrations are
+under the User Service resources:
 
 Flyway migrations:
 
@@ -150,7 +161,12 @@ V2__device_table.sql
 V3__alert_table.sql
 ```
 
-InfluxDB organization, bucket, token, username, password, and retention settings are configured through environment variables.
+InfluxDB stores energy readings as points in the `energy_usage` measurement.
+The Compose service reads its initial organization, bucket, token, username,
+password, and retention settings from environment variables. Check each
+service's `application.properties` and local profile configuration when
+running the Spring applications: application-level settings must match the
+local infrastructure. Never commit real credentials.
 
 ## Quick Start
 
@@ -234,12 +250,15 @@ On Windows PowerShell, use `mvnw.cmd` instead of `./mvnw`.
 
 ### Service URLs
 
-| Tool or Service | URL |
+| Tool or Service | Local address |
 |---|---|
 | MySQL | `localhost:3307` |
 | Kafka external listener | `localhost:9094` |
 | Kafka UI | `http://localhost:8080` |
 | InfluxDB | `http://localhost:8072` |
+| Alert Service | `http://localhost:8085` |
+| Mailpit SMTP | `localhost:1025` |
+| Mailpit inbox UI | `http://localhost:8025` |
 
 ### 4. Stop Infrastructure
 
@@ -281,14 +300,32 @@ Home Energy Tracker/
 └── alert-service/
 ```
 
-## Remaining Work
+## Future Development Roadmap
 
-- Implement the Alert Service Kafka listener and alert delivery.
-- Add email, push, or in-app notification channels.
-- Add integration tests for the Usage Service and APIs.
-- Improve API responses, pagination, and error handling.
-- Package and run all services as Docker containers.
-- Build a frontend dashboard.
-- Correct the `emergyConsumed` typo to `energyConsumed`.
-- Replace local configuration placeholders with environment-based configuration.
-- Resolve the port conflict between Kafka UI and Alert Service.
+The following items are planned improvements, not claims about existing
+functionality. Prioritize them based on the next feature or deployment goal.
+
+### Reliability and Correctness
+
+- Add event IDs and idempotent processing for usage and alert events.
+- Deduplicate alerts across repeated rolling-window evaluations.
+- Define energy units, threshold boundary behavior, and late/future timestamp policy.
+- Configure bounded retries, timeouts, dead-letter handling, and safe replay for Kafka and HTTP dependencies.
+- Define the ingestion API's acknowledgement behavior based on Kafka publication success.
+- Add batch or cached ownership lookups to reduce synchronous per-device HTTP calls.
+
+### API, Security, and Operations
+
+- Add complete request validation, consistent error responses, pagination, and API documentation.
+- Add authentication, authorization, TLS, least-privilege credentials, and production secret management.
+- Add health/readiness checks, structured correlation IDs, metrics, tracing, and operational dashboards.
+- Move local configuration into documented environment-based configuration and remove development-only defaults.
+- Review data retention, personal-data handling, and service/database ownership boundaries.
+
+### Product and Delivery
+
+- Add integration and end-to-end tests for Kafka, MySQL, InfluxDB, and email delivery.
+- Add Docker images and deployment configuration for the Spring Boot services.
+- Add a frontend dashboard for devices, readings, and alert preferences.
+- Consider additional notification channels such as push or in-app alerts.
+- Consider daily/monthly reports and household or multi-tenant support.
