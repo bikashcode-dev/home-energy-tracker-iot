@@ -13,3 +13,6 @@
 # Local Kafka runtime data
 docker/kafka/data/
 docker/kafka/kafka_data/
+
+# Local interview preparation notes
+/HOME_ENERGY_TRACKER_INTERVIEW_PREP.txt
