@@ -1,17 +1,28 @@
 package com.homeenergy.kafka.event;
 
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import lombok.Builder;
 
-import lombok.*;
+import java.time.Instant;
+import java.util.List;
 
-@Data
-@AllArgsConstructor
-@NoArgsConstructor
 @Builder
-public class AlertingEvent {
-
-    private Long userId;
-    private String message;
-    private Double threshold;
-    private Double energyConsumed;
-    private String email;
+@JsonIgnoreProperties(ignoreUnknown = true)
+public record AlertingEvent(
+        Long userId,
+        String userName,
+        String email,
+        String maskedAddress,
+        String message,
+        double threshold,
+        double energyConsumed,
+        List<DeviceBreakdown> deviceBreakdown,
+        Instant timestamp
+) {
+    @Builder
+    public record DeviceBreakdown(
+            String name,
+            String location,
+            double energyConsumed
+    ) {}
 }
