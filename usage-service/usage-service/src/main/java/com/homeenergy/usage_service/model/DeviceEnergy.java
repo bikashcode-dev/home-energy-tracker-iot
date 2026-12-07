@@ -5,13 +5,15 @@ import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
-
 @AllArgsConstructor
 @NoArgsConstructor
 @Data
 @Builder
-public class DeviceEnergy{
+public class DeviceEnergy {
     private double energyConsumed;
     private Long deviceId;
     private Long userId;
+    private String deviceName;
+    private String deviceType;
+    private String location;
 }

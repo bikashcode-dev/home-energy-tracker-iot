@@ -21,6 +21,7 @@ import org.springframework.stereotype.Service;
 
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -79,13 +80,10 @@ public class UsageService {
         List<DeviceEnergy> deviceEnergies = extractDeviceEnergies(tables);
 
         if (deviceEnergies.isEmpty()) {
-            log.debug("No energy usage records found between {} and {}", windowStart, now);
             return;
         }
 
-        log.info("Aggregated energy usage events: {}", deviceEnergies);
-
-        enrichWithUserIds(deviceEnergies);
+        enrichWithDeviceDetails(deviceEnergies);
         deviceEnergies.removeIf(deviceEnergy -> deviceEnergy.getUserId() == null);
 
         if (deviceEnergies.isEmpty()) {
@@ -94,7 +92,6 @@ public class UsageService {
 
         Map<Long, List<DeviceEnergy>> userDeviceEnergyMap = deviceEnergies.stream()
                 .collect(Collectors.groupingBy(DeviceEnergy::getUserId));
-        log.info("User-Device Energy Map: {}", userDeviceEnergyMap);
 
         evaluateThresholdsAndNotify(userDeviceEnergyMap);
     }
@@ -121,28 +118,33 @@ public class UsageService {
         return deviceEnergies;
     }
 
-    private void enrichWithUserIds(List<DeviceEnergy> deviceEnergies) {
-        Map<Long, Long> deviceToUserCache = new HashMap<>();
+    private void enrichWithDeviceDetails(List<DeviceEnergy> deviceEnergies) {
+        Map<Long, DeviceDto> deviceCache = new HashMap<>();
 
         for (DeviceEnergy deviceEnergy : deviceEnergies) {
-            Long userId = resolveUserId(deviceEnergy.getDeviceId(), deviceToUserCache);
-            deviceEnergy.setUserId(userId);
+            DeviceDto device = resolveDevice(deviceEnergy.getDeviceId(), deviceCache);
+            if (device != null) {
+                deviceEnergy.setUserId(device.userId());
+                deviceEnergy.setDeviceName(device.name());
+                deviceEnergy.setDeviceType(device.type());
+                deviceEnergy.setLocation(device.location());
+            }
         }
     }
 
-    private Long resolveUserId(Long deviceId, Map<Long, Long> deviceToUserCache) {
-        if (deviceToUserCache.containsKey(deviceId)) {
-            return deviceToUserCache.get(deviceId);
+    private DeviceDto resolveDevice(Long deviceId, Map<Long, DeviceDto> deviceCache) {
+        if (deviceCache.containsKey(deviceId)) {
+            return deviceCache.get(deviceId);
         }
 
         try {
             final DeviceDto deviceResponse = deviceClient.getDeviceById(deviceId);
             if (deviceResponse == null || deviceResponse.id() == null) {
-                log.error("Device with id {} not found", deviceId);
+                log.debug("Device with id {} not found", deviceId);
                 return null;
             }
-            deviceToUserCache.put(deviceId, deviceResponse.userId());
-            return deviceResponse.userId();
+            deviceCache.put(deviceId, deviceResponse);
+            return deviceResponse;
         } catch (Exception e) {
             log.warn("Failed to fetch device ID {}: {}", deviceId, e.getMessage());
             return null;
@@ -152,38 +154,57 @@ public class UsageService {
     private void evaluateThresholdsAndNotify(Map<Long, List<DeviceEnergy>> userDeviceEnergyMap) {
         for (Map.Entry<Long, List<DeviceEnergy>> entry : userDeviceEnergyMap.entrySet()) {
             Long userId = entry.getKey();
+            List<DeviceEnergy> devices = entry.getValue();
+
             try {
                 UserDto user = userClient.getUserById(userId);
                 if (user == null || user.id() == null || !user.alerting() || user.energyAlertingThreshold() <= 0) {
-                    log.warn("User not found, alerting disabled, or invalid threshold for ID: {}", userId);
+                    log.debug("Skipping alert check for User ID {} (not found or alerting disabled)", userId);
                     continue;
                 }
 
-                double totalConsumption = entry.getValue().stream()
+                double totalConsumption = devices.stream()
                         .mapToDouble(DeviceEnergy::getEnergyConsumed)
                         .sum();
 
-                processUserThreshold(user, totalConsumption);
+                processUserThreshold(user, totalConsumption, devices);
             } catch (Exception e) {
                 log.warn("Failed to fetch user ID {}: {}", userId, e.getMessage());
             }
         }
     }
 
-    private void processUserThreshold(UserDto user, double totalConsumption) {
+    private void processUserThreshold(UserDto user, double totalConsumption, List<DeviceEnergy> devices) {
         double threshold = user.energyAlertingThreshold();
         Long userId = user.id();
 
         if (totalConsumption > threshold) {
-            log.info("Alerting User ID {} has exceeded the energy threshold! Total Consumption: {}, Threshold: {}",
-                    userId, totalConsumption, threshold);
+            log.info("Threshold exceeded for User ID {} | Consumed: {}, Limit: {}",
+                    userId, String.format("%.2f", totalConsumption), threshold);
+
+            String fullName = buildFullName(user);
+            String safeAddress = maskAddress(user.address());
+
+            // Highest consuming device sabse upar dikhega
+            List<AlertingEvent.DeviceBreakdown> breakdown = devices.stream()
+                    .sorted(Comparator.comparingDouble(DeviceEnergy::getEnergyConsumed).reversed())
+                    .map(d -> AlertingEvent.DeviceBreakdown.builder()
+                            .name(d.getDeviceName() != null ? d.getDeviceName() : "Smart Device #" + d.getDeviceId())
+                            .location(d.getLocation() != null ? d.getLocation() : "General")
+                            .energyConsumed(roundTwoDecimals(d.getEnergyConsumed()))
+                            .build())
+                    .toList();
 
             final AlertingEvent alertingEvent = AlertingEvent.builder()
                     .userId(userId)
-                    .message("Energy Consumption threshold exceeded")
-                    .threshold(threshold)
-                    .energyConsumed(totalConsumption)
+                    .userName(fullName)
                     .email(user.email())
+                    .maskedAddress(safeAddress)
+                    .message("Monthly/Hourly energy limit crossed")
+                    .threshold(roundTwoDecimals(threshold))
+                    .energyConsumed(roundTwoDecimals(totalConsumption))
+                    .deviceBreakdown(breakdown)
+                    .timestamp(Instant.now())
                     .build();
 
             kafkaTemplate.send(ALERT_TOPIC, String.valueOf(userId), alertingEvent)
@@ -193,9 +214,31 @@ public class UsageService {
                         }
                     });
         } else {
-            log.info("User ID {} is within the energy threshold. Total Consumption: {}, Threshold: {}",
-                    userId, totalConsumption, threshold);
+            log.debug("User ID {} within threshold: {}/{}", userId, totalConsumption, threshold);
         }
+    }
+
+    private String buildFullName(UserDto user) {
+        String first = user.name() != null ? user.name().trim() : "";
+        String last = user.surname() != null ? user.surname().trim() : "";
+        String full = (first + " " + last).trim();
+        return full.isEmpty() ? "Valued Customer" : full;
+    }
+
+    private String maskAddress(String address) {
+        if (address == null || address.isBlank()) {
+            return "Registered Property";
+        }
+        String[] parts = address.split(",");
+        if (parts.length >= 2) {
+            // House/Flat number hide karke sirf locality aur city dikhayein
+            return parts[parts.length - 2].trim() + ", " + parts[parts.length - 1].trim();
+        }
+        return address.length() > 6 ? "****" + address.substring(address.length() - 6) : address;
+    }
+
+    private double roundTwoDecimals(double value) {
+        return Math.round(value * 100.0) / 100.0;
     }
 
     private List<FluxTable> getFluxTables(Instant windowStart, Instant now) {
