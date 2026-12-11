@@ -1,5 +1,6 @@
 package com.homeenergy.deviceservice.controller;
 import com.homeenergy.deviceservice.dto.DeviceDto;
+import com.homeenergy.deviceservice.entity.Device;
 import com.homeenergy.deviceservice.service.DeviceService;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -53,4 +54,13 @@ public class DeviceController {
     public ResponseEntity<List<Long>> getAllDeviceIds() {
         return ResponseEntity.ok(deviceService.getAllDeviceIds());
     }
+
+    @GetMapping("/user/{userId}")
+    public ResponseEntity<List<DeviceDto>> getAllDevicesByUserId(
+            @PathVariable Long userId) {
+        List<DeviceDto> devices = deviceService.getAllDevicesByUserId(userId);
+        return ResponseEntity.ok(devices);
+    }
+
+
 }
