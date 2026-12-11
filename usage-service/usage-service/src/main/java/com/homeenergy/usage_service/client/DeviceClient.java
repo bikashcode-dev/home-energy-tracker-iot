@@ -7,6 +7,8 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestTemplate;
 import org.springframework.web.util.UriComponentsBuilder;
 
+import java.util.List;
+
 @Component
 public class DeviceClient {
 
@@ -30,5 +32,18 @@ public class DeviceClient {
         ResponseEntity<DeviceDto>  responseEntity =
                 restTemplate.getForEntity(url, DeviceDto.class);
         return responseEntity.getBody();
+    }
+// this method is used to get all devices for a user by calling the device service
+    public List<DeviceDto> getAllDeviceForUser(Long userId) {
+        String url = UriComponentsBuilder
+                .fromUriString(baseUrl)
+                .path("/user/{userId}")
+                .buildAndExpand(userId)
+                .toUriString();
+
+       ResponseEntity<DeviceDto[]> response =
+               restTemplate.getForEntity(url, DeviceDto[].class);
+       DeviceDto[] devices = response.getBody();
+       return devices == null ? List.of() : List.of(devices);
     }
 }
