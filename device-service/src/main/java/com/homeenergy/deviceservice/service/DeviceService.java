@@ -75,4 +75,9 @@ public class DeviceService {
                 .map(Device::getId)
                 .toList();
     }
+
+    public List<DeviceDto> getAllDevicesByUserId(Long userId) {
+        List<Device> device = deviceRepository.findAllByUserId(userId);
+        return device.stream().map(this::mapToDto).toList();
+    }
 }
