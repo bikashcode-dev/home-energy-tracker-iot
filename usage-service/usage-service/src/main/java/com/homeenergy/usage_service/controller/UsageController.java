@@ -1,5 +1,6 @@
 package com.homeenergy.usage_service.controller;
 
+import com.homeenergy.usage_service.dto.UsageDto;
 import com.homeenergy.usage_service.service.UsageService;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -22,6 +23,7 @@ public class UsageController {
     public ResponseEntity<UsageDto> getUserDeviceUsage(
             @PathVariable Long userId,
             @RequestParam(value = "days", defaultValue = "7") int days ) {
+
         UsageDto usage = usageService.getXDaysUsageForUser(userId, days);
         return ResponseEntity.ok(usage);
     }
