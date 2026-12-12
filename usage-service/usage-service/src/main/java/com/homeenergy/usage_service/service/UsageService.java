@@ -61,7 +61,7 @@ public class UsageService {
 
     @KafkaListener(topics = USAGE_TOPIC, groupId = "usage-service")
     public void energyUsageEvent(EneragyUsageEvent energyUsageEvent) {
-        log.info("Received energy usage event: {}", energyUsageEvent);
+        //log.info("Received energy usage event: {}", energyUsageEvent);
         Point point = Point.measurement(MEASUREMENT_NAME)
                 .addTag(TAG_DEVICE_ID, String.valueOf(energyUsageEvent.deviceId()))
                 .addField(FIELD_ENERGY_CONSUMED, energyUsageEvent.energyConsumed())
