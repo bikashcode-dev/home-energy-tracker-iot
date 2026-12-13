@@ -11,11 +11,20 @@ Home Energy Tracker IoT is a Java 21 and Spring Boot backend for collecting smar
 | Ingestion Service | Implemented | Accepts readings over HTTP and publishes usage events to Kafka. |
 | Usage Service | Implemented | Consumes readings, writes to InfluxDB, periodically aggregates a rolling hour, looks up ownership/preferences, and publishes threshold alerts. |
 | Alert Service | Implemented (basic email flow) | Consumes alert events, attempts email delivery, and records the send result in MySQL. |
+| Insight Service | Implemented | Uses Spring AI and Ollama to generate energy overviews and saving tips from recent usage data. |
 | Data Simulator | Implemented | Provides continuous and parallel mock-data generation modes. |
 | Local Infrastructure | Implemented for development | Docker Compose defines MySQL, Kafka, Kafka UI, InfluxDB, and Mailpit. |
 | Frontend/UI | Not started | The repository currently contains backend services and monitoring tools. |
 
 > **Scope note:** This is a local-development project, not a production-hardened deployment. Authentication/authorization, reliable retry and dead-letter policies, idempotency, alert deduplication, and production observability are not fully implemented.
+
+## Recent Update
+
+- Added the **Insight Service** for AI-generated energy consumption summaries and saving tips.
+- Added `InsightController`, `InsightService`, `UsagesClient`, `AIConfig`, and insight response/usage DTOs.
+- Added an X-day usage lookup to the Usage Service for the Insight Service.
+- Added `Device` usage-model and DTO support containing device metadata and aggregated `energyConsumed` values.
+- Integrated Ollama through Spring AI using `qwen2.5-coder:3b` as the default local chat model.
 
 ## Architecture
 
@@ -40,6 +49,16 @@ Usage Service :8084
         v
 Alert Service :8085
 
+Usage Service :8084
+        |
+        | HTTP: X-day usage lookup
+        v
+Insight Service :8086
+        |
+        | Ollama Chat API :11434
+        v
+Ollama (qwen2.5-coder:3b)
+
 Kafka UI :8080
 Kafka Broker :9094
 MySQL :3307
@@ -59,6 +78,8 @@ configuration. Port `8080` is mapped to Kafka UI by Docker Compose.
 - Apache Kafka
 - InfluxDB
 - MySQL
+- Spring AI
+- Ollama
 - Docker Compose
 - Maven
 - Lombok
@@ -132,12 +153,50 @@ POST /api/v1/ingestion
 - Device and user lookups are synchronous HTTP calls.
 - Repeated evaluations of an overlapping window can publish repeated alerts; deduplication is a future improvement.
 
+#### Usage Insight Endpoint
+
+```text
+GET /api/v1/usage/{userId}?days=7
+```
+
+Returns the user's devices and their aggregated energy consumption for the requested number of days. The insight service uses this endpoint to build prompts for the local AI model.
+
 ### Alert Service
 
 - **Port:** `8085`
 - Consumes `energy-alerts`, builds an email, and sends it via Spring Mail.
 - Records email send success or failure in MySQL.
 - Mailpit is provided for local SMTP testing. Push and in-app notification channels are not implemented.
+
+### Insight Service
+
+- **Port:** `8086`
+- **AI provider:** Ollama through Spring AI
+- **Default model:** `qwen2.5-coder:3b`
+- **Default insight window:** 3 days, with a supported range of 1-30 days
+- Fetches the user's recent usage through the Usage Service.
+- Generates a concise energy-consumption overview.
+- Generates 3-5 practical energy-saving recommendations.
+- Returns the total usage value as part of both insight responses.
+- Uses fallback text when Ollama or the configured model is unavailable.
+
+#### Endpoints
+
+```text
+GET /api/v1/insight/overview/{userId}
+GET /api/v1/insight/saving-tips/{userId}
+```
+
+#### Example Response
+
+```json
+{
+  "userId": 1,
+  "savingTipsInsights": null,
+  "energyOverview": "Total consumption is 12.450 kWh. The highest-consuming device is Refrigerator.",
+  "energyUsage": 12.45
+}
+```
 
 ## Kafka Topics
 
@@ -176,6 +235,16 @@ local infrastructure. Never commit real credentials.
 - Java 21
 - Maven 3.9 or later, or the included Maven Wrapper
 - Git
+- Ollama running locally
+
+The Insight Service uses `qwen2.5-coder:3b` by default. Install and start the model with:
+
+```bash
+ollama pull qwen2.5-coder:3b
+ollama serve
+```
+
+You can change the model in `insight-service/src/main/resources/application.properties` and adjust the insight window with `number.of.days.for.insight`.
 
 ### 1. Configure Environment Variables
 
@@ -246,6 +315,13 @@ cd alert-service
 ./mvnw spring-boot:run
 ```
 
+**Insight Service**
+
+```bash
+cd insight-service
+./mvnw spring-boot:run
+```
+
 On Windows PowerShell, use `mvnw.cmd` instead of `./mvnw`.
 
 ### Service URLs
@@ -257,6 +333,8 @@ On Windows PowerShell, use `mvnw.cmd` instead of `./mvnw`.
 | Kafka UI | `http://localhost:8080` |
 | InfluxDB | `http://localhost:8072` |
 | Alert Service | `http://localhost:8085` |
+| Insight Service | `http://localhost:8086` |
+| Ollama API | `http://localhost:11434` |
 | Mailpit SMTP | `localhost:1025` |
 | Mailpit inbox UI | `http://localhost:8025` |
 
@@ -297,7 +375,8 @@ Home Energy Tracker/
 ├── device-service/
 ├── ingestion-service/
 ├── usage-service/
-└── alert-service/
+├── alert-service/
+└── insight-service/
 ```
 
 ## Future Development Roadmap
