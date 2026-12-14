@@ -89,6 +89,7 @@ Usage Service --> Insight Service --> Ollama AI --> Energy Insights
 - Build and send email notifications
 - Preview emails with Mailpit
 - Store basic email delivery results
+- Emergency email for fire alrams
 
 ### AI Insights
 
