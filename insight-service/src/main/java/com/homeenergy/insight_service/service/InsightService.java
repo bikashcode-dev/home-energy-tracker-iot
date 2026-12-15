@@ -1,5 +1,4 @@
 package com.homeenergy.insight_service.service;
-
 import com.homeenergy.insight_service.client.UsagesClient;
 import com.homeenergy.insight_service.dto.DeviceDto;
 import com.homeenergy.insight_service.dto.InsightDto;
@@ -8,7 +7,6 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
-
 import java.util.Locale;
 import java.util.Objects;
 import java.util.stream.Collectors;
