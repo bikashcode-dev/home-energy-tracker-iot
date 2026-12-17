@@ -39,12 +39,15 @@ Device or Data Simulator
       Alert Service --> Email
 
 Usage Service --> Insight Service --> Ollama AI --> Energy Insights
+
+Client --> API Gateway (:8090) --> User Service (:8081)
 ```
 
 ## Services
 
 | Service | Responsibility |
 |---|---|
+| **API Gateway** | Routes `/api/v1/user/**` requests to the User Service |
 | **User Service** | Creates and manages users, email addresses, and alert preferences |
 | **Device Service** | Connects devices to users and provides device records |
 | **Ingestion Service** | Receives usage readings and publishes them to Kafka |
@@ -75,6 +78,12 @@ Usage Service --> Insight Service --> Ollama AI --> Energy Insights
 - Create, read, update, and delete devices
 - Associate devices with users
 
+### API Gateway
+
+- Runs on port `8090` and forwards `/api/v1/user/**` requests to the User Service
+- Uses `USER_SERVICE_URL` to configure the User Service address; defaults to `http://localhost:8081`
+- Exposes Spring Boot Actuator health, info, and metrics endpoints
+
 ### Energy Data Processing
 
 - Receive readings through a REST API
@@ -102,6 +111,7 @@ Usage Service --> Insight Service --> Ollama AI --> Energy Insights
 
 ```text
 home-energy-tracker-iot/
+├── api-gateway/
 ├── user-service/
 ├── device-service/
 ├── ingestion-service/
@@ -161,6 +171,7 @@ Open a separate terminal for each service:
 
 ```bash
 cd user-service/user-service && ./mvnw spring-boot:run
+cd api-gateway && ./mvnw spring-boot:run
 cd device-service && ./mvnw spring-boot:run
 cd ingestion-service/ingestion-service && ./mvnw spring-boot:run
 cd usage-service/usage-service && ./mvnw spring-boot:run
@@ -185,6 +196,12 @@ On Windows, replace `./mvnw` with `mvnw.cmd`.
 | Alert Service | http://localhost:8085 |
 | Insight Service | http://localhost:8086 |
 | MySQL | localhost:3307 |
+| API Gateway | http://localhost:8090 |
+
+The gateway currently routes User Service requests. For example, send user API calls to
+`http://localhost:8090/api/v1/user/...`; set `USER_SERVICE_URL` if the User Service is
+running at a different address. The gateway's Actuator endpoints are available under
+`http://localhost:8090/actuator/` (health, info, and metrics).
 
 ## Example API Requests
 
