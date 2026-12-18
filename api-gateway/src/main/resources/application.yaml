@@ -1,13 +1,18 @@
+server:
+  port: 8090
+
 spring:
   application:
     name: api-gateway
-    server:
-      port: 8090
-
-
-
-
-
+  cloud:
+    gateway:
+      server:
+        webflux:
+          routes:
+            - id: user-service
+              uri: ${USER_SERVICE_URL:http://localhost:8081}
+              predicates:
+                - Path=/api/v1/user/**
 
 
 
